@@ -1,0 +1,243 @@
+SELECT 
+member_casual,
+ COUNT (*) AS total_trips,
+ MIN(ride_length_min) AS shortest_min,
+ ROUND( AVG(ride_length_min)) AS avg_min,
+ MAX(ride_length_min) AS longest_min,
+ ROUND(APPROX_QUANTILES(ride_length_min, 100) [OFFSET(50)],1) AS median_min,
+ ROUND(APPROX_QUANTILES(ride_length_min, 100) [OFFSET(90)],1) AS p90_min,
+ ROUND(APPROX_QUANTILES(ride_length_min, 100) [OFFSET(95)],1) AS p9,
+ FROM `decent-oxygen-435909-b6.DivvyTrips.trips_clean`
+ GROUP BY member_casual;
+
+-- 3a. Monthly volume and duration
+SELECT
+  DATE_TRUNC(ride_date, MONTH) AS ride_month,
+  member_casual,
+  COUNT(*) AS rides,
+  ROUND(AVG(ride_length_min), 1) AS avg_min,
+  ROUND(APPROX_QUANTILES(ride_length_min, 100)[OFFSET(50)], 1) AS median_min
+FROM `decent-oxygen-435909-b6.DivvyTrips.trips_clean`
+WHERE started_at >= TIMESTAMP('2025-01-01')
+  AND started_at <  TIMESTAMP('2026-01-01')
+GROUP BY ride_month, member_casual
+ORDER BY ride_month, member_casual;
+
+SELECT
+  MIN(started_at) AS first_ride,
+  MAX(started_at) AS last_ride,
+  COUNTIF(started_at < TIMESTAMP('2025-01-01')) AS before_2025,
+  COUNTIF(started_at >= TIMESTAMP('2026-01-01')) AS after_2025,
+  COUNT(DISTINCT DATE_TRUNC(ride_date, MONTH)) AS months_present
+FROM `decent-oxygen-435909-b6.DivvyTrips.trips_clean`
+WHERE started_at >= TIMESTAMP('2025-01-01')
+  AND started_at <  TIMESTAMP('2026-01-01');
+
+-- 3b. Seasons (meteorological: Dec-Feb winter, Mar-May spring, Jun-Aug summer, Sep-Nov fall)
+SELECT
+  CASE
+    WHEN month_num IN (12, 1, 2) THEN 'Winter'
+    WHEN month_num IN (3, 4, 5) THEN 'Spring'
+    WHEN month_num IN (6, 7, 8) THEN 'Summer'
+    ELSE 'Fall'
+  END AS season,
+  member_casual,
+  COUNT(*) AS rides,
+  ROUND(100 * COUNT(*) / SUM(COUNT(*)) OVER (PARTITION BY member_casual), 1) AS pct_of_rider_year,
+  ROUND(AVG(ride_length_min), 1) AS avg_min,
+  ROUND(APPROX_QUANTILES(ride_length_min, 100)[OFFSET(50)], 1) AS median_min
+FROM `decent-oxygen-435909-b6.DivvyTrips.trips_clean`
+ WHERE started_at >= TIMESTAMP('2025-01-01')
+  AND started_at <  TIMESTAMP('2026-01-01')
+GROUP BY season, member_casual
+ORDER BY season, member_casual;
+
+-- 3c. Casual share of rides by month (is the conversion pool bigger in summer?)
+SELECT
+  DATE_TRUNC(ride_date, MONTH) AS ride_month,
+  COUNTIF(member_casual = 'casual') AS casual_rides,
+  COUNTIF(member_casual = 'member') AS member_rides,
+  ROUND(100 * COUNTIF(member_casual = 'casual') / COUNT(*), 1) AS casual_pct
+FROM `decent-oxygen-435909-b6.DivvyTrips.trips_clean`
+WHERE started_at >= TIMESTAMP('2025-01-01')
+  AND started_at <  TIMESTAMP('2026-01-01')
+GROUP BY ride_month
+ORDER BY ride_month;
+
+-- 4a. Average rides per day by weekday per rider ( a full year)
+SELECT
+  member_casual,
+  day_of_week,
+  weekday_name,
+  COUNT(*) AS days_counted,
+  ROUND(AVG(rides_that_day), 0) AS avg_rides_per_day
+ FROM (
+  SELECT member_casual, ride_date, day_of_week, weekday_name, COUNT(*) AS rides_that_day
+  FROM `decent-oxygen-435909-b6.DivvyTrips.trips_clean`
+  WHERE started_at >= TIMESTAMP('2025-01-01')
+  AND started_at <  TIMESTAMP('2026-01-01')
+  GROUP BY member_casual, ride_date, day_of_week, weekday_name
+ )
+GROUP BY member_casual, day_of_week, weekday_name
+ORDER BY day_of_week, member_casual; 
+
+-- 4b. Hour-by-weekday heatmap data (the commute-peak view)
+SELECT
+  member_casual,
+ day_of_week,
+  weekday_name,
+  start_hour,
+  COUNT(*) AS rides
+FROM `decent-oxygen-435909-b6.DivvyTrips.trips_clean`
+WHERE started_at >= TIMESTAMP('2025-01-01')
+AND started_at <  TIMESTAMP('2026-01-01')
+GROUP BY member_casual, day_of_week, weekday_name, start_hour
+ORDER BY member_casual, day_of_week, start_hour;
+
+ -- 2a. Bike mix within each rider type
+SELECT
+  member_casual,
+  rideable_type,
+  COUNT(*) AS rides,
+  ROUND(100 * COUNT(*) / SUM(COUNT(*)) OVER (PARTITION BY member_casual), 1) AS pct_of_rider_type,
+  ROUND(AVG(ride_length_min), 1) AS avg_min,
+  ROUND(APPROX_QUANTILES(ride_length_min, 100)[OFFSET(50)], 1) AS median_min
+FROM `decent-oxygen-435909-b6.DivvyTrips.trips_clean`
+WHERE started_at >= TIMESTAMP('2025-01-01')
+AND started_at <  TIMESTAMP('2026-01-01')
+GROUP BY member_casual, rideable_type
+ORDER BY member_casual, rides DESC;
+
+-- 2b. Does bike preference change by month?
+WITH monthly AS (
+  SELECT
+    DATE_TRUNC(ride_date, MONTH) AS ride_month,
+    member_casual,
+    rideable_type
+  FROM `decent-oxygen-435909-b6.DivvyTrips.trips_clean`
+  WHERE started_at >= TIMESTAMP('2025-01-01')
+    AND started_at <  TIMESTAMP('2026-01-01')
+)
+SELECT
+  ride_month,
+  member_casual,
+  rideable_type,
+  COUNT(*) AS rides,
+  ROUND(100 * COUNT(*) / SUM(COUNT(*)) OVER (PARTITION BY ride_month, member_casual), 1) AS pct_of_month
+FROM monthly
+GROUP BY ride_month, member_casual, rideable_type
+ORDER BY ride_month, member_casual, rideable_type;
+
+-- 5a. Top 10 start stations per rider type, with average coordinates for a Tableau map
+WITH station_counts AS (
+  SELECT
+    member_casual,
+    start_station_name,
+    COUNT(*) AS rides,
+    AVG(start_lat) AS lat,
+    AVG(start_lng) AS lng
+  FROM `decent-oxygen-435909-b6.DivvyTrips.trips_clean`
+  WHERE start_station_name NOT LIKE 'Unknown%'
+    AND started_at >= TIMESTAMP('2025-01-01')
+    AND started_at <  TIMESTAMP('2026-01-01')
+  GROUP BY member_casual, start_station_name
+),
+ranked AS (
+  SELECT *, RANK() OVER (PARTITION BY member_casual ORDER BY rides DESC) AS rnk
+  FROM station_counts
+)
+SELECT *
+FROM ranked
+WHERE rnk <= 10
+ORDER BY member_casual, rnk;
+
+-- 5b. Marketing view: stations with lots of casual traffic AND a high casual share
+SELECT
+  start_station_name,
+  COUNT(*) AS total_rides,
+  COUNTIF(member_casual = 'casual') AS casual_rides,
+  ROUND(100 * COUNTIF(member_casual = 'casual') / COUNT(*), 1) AS casual_pct,
+  AVG(start_lat) AS lat,
+  AVG(start_lng) AS lng
+FROM `decent-oxygen-435909-b6.DivvyTrips.trips_clean`
+WHERE start_station_name != 'Unknown Station'
+AND started_at >= TIMESTAMP('2025-01-01')
+AND started_at <  TIMESTAMP('2026-01-01')
+GROUP BY start_station_name
+HAVING total_rides >= 1000          -- avoids tiny-sample stations
+ORDER BY casual_rides DESC
+LIMIT 25;
+
+-- 5b.stations with lots of member traffic AND a high casual share
+SELECT
+  start_station_name,
+  COUNT(*) AS total_rides,
+  COUNTIF(member_casual = 'member') AS member_rides,
+  ROUND(100 * COUNTIF(member_casual = 'member') / COUNT(*), 1) AS member_pct,
+  AVG(start_lat) AS lat,
+  AVG(start_lng) AS lng
+FROM `decent-oxygen-435909-b6.DivvyTrips.trips_clean`
+WHERE start_station_name != 'Unknown Station'
+AND started_at >= TIMESTAMP('2025-01-01')
+AND started_at <  TIMESTAMP('2026-01-01')
+GROUP BY start_station_name
+HAVING total_rides >= 1000          -- avoids tiny-sample stations
+ORDER BY member_rides DESC
+LIMIT 25;
+
+-- 6a. Top casual routes (start -> end, known stations, one-way trips only)
+SELECT
+  start_station_name,
+  end_station_name,
+  COUNT(*) AS rides,
+  COUNTIF(member_casual = 'casual') AS casual_rides,
+  COUNTIF(member_casual = 'member') AS member_rides,
+  ROUND(100* COUNTIF (member_casual = 'casual')/ COUNT (*),1) AS pct_casual,
+  ROUND(100* COUNTIF ( member_casual = 'member')/ COUNT(*),1) AS pct_member,
+FROM `decent-oxygen-435909-b6.DivvyTrips.trips_clean`
+ WHERE is_round_trip = FALSE
+ AND start_station_name != 'Unknown Station'
+ AND end_station_name != 'Unknown Station'
+ AND started_at >= TIMESTAMP('2025-01-01')
+ AND started_at <  TIMESTAMP('2026-01-01')
+GROUP BY start_station_name, end_station_name
+ORDER BY rides DESC
+LIMIT 10;
+
+-- 6b. Round trip share (known stations only)
+SELECT
+  member_casual,
+  COUNTIF(is_round_trip IS NOT NULL) AS rides_with_known_stations,
+  ROUND(100 * COUNTIF(is_round_trip) / COUNTIF(is_round_trip IS NOT NULL), 1) AS pct_round_trip
+FROM `decent-oxygen-435909-b6.DivvyTrips.trips_clean`
+GROUP BY member_casual;
+
+-- 6c. Duration distribution
+SELECT
+  member_casual,
+  CASE
+    WHEN ride_length_sec < 300  THEN '1) under 5 min'
+    WHEN ride_length_sec < 900  THEN '2) 5-15 min'
+    WHEN ride_length_sec < 1800 THEN '3) 15-30 min'
+    WHEN ride_length_sec < 3600 THEN '4) 30-60 min'
+    ELSE '5) over 1 hr'
+  END AS duration_bucket,
+  COUNT(*) AS rides,
+  ROUND(100 * COUNT(*) / SUM(COUNT(*)) OVER (PARTITION BY member_casual), 1) AS pct_of_rider_type
+FROM `decent-oxygen-435909-b6.DivvyTrips.trips_clean`
+GROUP BY member_casual, duration_bucket
+ORDER BY member_casual, duration_bucket;
+
+SELECT            -- trips duration by hour per rider
+  member_casual, 
+  day_of_week, 
+  weekday_name, 
+  start_hour, 
+  ROUND(AVG(ride_length_min), 2) AS avg_ride_length_min,
+  COUNT(*) AS rides 
+FROM `decent-oxygen-435909-b6.DivvyTrips.trips_clean` 
+WHERE started_at >= TIMESTAMP('2025-01-01') 
+  AND started_at < TIMESTAMP('2026-01-01') 
+GROUP BY 
+  member_casual,day_of_week,weekday_name,start_hour 
+ORDER BY member_casual,day_of_week, start_hour;
