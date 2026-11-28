@@ -8,7 +8,7 @@ As a junior data analyst on the marketing analytics team at Cyclistic, my goal i
 
 * **Tools Used:** Google BigQuery (SQL), Tableau Desktop, WPS Writer
 * **Full SQL Script:** [View on GitHub](./cyclistic_2025_analysis.sql)
-* **Interactive Dashboard:** *(Paste your Tableau Public link here)*
+
 
 ---
 
