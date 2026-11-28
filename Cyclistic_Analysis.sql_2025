@@ -1,3 +1,5 @@
+
+            -- starting analysis after cleaning
 SELECT 
 member_casual,
  COUNT (*) AS total_trips,
