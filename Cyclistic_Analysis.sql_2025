@@ -1,3 +1,79 @@
+--cleaning queries
+CREATE OR REPLACE TABLE `your-project.DivvyTrips.trips_clean` AS
+
+WITH typed AS (
+  SELECT
+    TRIM(SAFE_CAST(ride_id AS STRING)) AS ride_id,
+    LOWER(TRIM(SAFE_CAST(rideable_type AS STRING))) AS rideable_type,
+    LOWER(TRIM(SAFE_CAST(member_casual AS STRING))) AS member_casual,
+
+    -- 2. Clean station names and IDs (trimmed; missing values labeled)
+    COALESCE(NULLIF(TRIM(SAFE_CAST(start_station_name AS STRING)), ''), 'Unknown Station') AS start_station_name,
+    COALESCE(NULLIF(TRIM(SAFE_CAST(start_station_id AS STRING)), ''), 'Unknown ID') AS start_station_id,
+    COALESCE(NULLIF(TRIM(SAFE_CAST(end_station_name AS STRING)), ''), 'Unknown Station') AS end_station_name,
+    COALESCE(NULLIF(TRIM(SAFE_CAST(end_station_id AS STRING)), ''), 'Unknown ID') AS end_station_id,
+
+    -- 3. Force timestamps
+    SAFE_CAST(started_at AS TIMESTAMP) AS started_at,
+    SAFE_CAST(ended_at AS TIMESTAMP) AS ended_at,
+
+    -- 4. Force floats for coordinates
+    SAFE_CAST(start_lat AS FLOAT64) AS start_lat,
+    SAFE_CAST(start_lng AS FLOAT64) AS start_lng,
+    SAFE_CAST(end_lat AS FLOAT64) AS end_lat,
+    SAFE_CAST(end_lng AS FLOAT64) AS end_lng
+  FROM `your-project.DivvyTrips.TripData_merged`
+)
+
+SELECT
+  ride_id,
+  rideable_type,
+  member_casual,
+  start_station_name,
+  start_station_id,
+  end_station_name,
+  end_station_id,
+  started_at,
+  ended_at,
+  start_lat,
+  start_lng,
+  end_lat,
+  end_lng,
+
+  -- NULL when a station is unknown (round-trip status cannot be determined)
+  IF(start_station_name = 'Unknown Station' OR end_station_name = 'Unknown Station',
+     NULL,
+     start_station_name = end_station_name) AS is_round_trip,
+
+  TIMESTAMP_DIFF(ended_at, started_at, SECOND) AS ride_length_sec,
+  ROUND(TIMESTAMP_DIFF(ended_at, started_at, SECOND) / 60.0, 1) AS ride_length_min,
+  EXTRACT(DAYOFWEEK FROM started_at) AS day_of_week,     -- 1 = Sunday ... 7 = Saturday
+  FORMAT_TIMESTAMP('%A', started_at) AS weekday_name,
+  EXTRACT(MONTH FROM started_at) AS month_num,
+  FORMAT_TIMESTAMP('%B', started_at) AS month_name,
+  EXTRACT(HOUR FROM started_at) AS start_hour,           -- Chicago local time, no conversion
+  DATE(started_at) AS ride_date
+
+FROM typed
+WHERE ride_id IS NOT NULL AND ride_id != ''
+  AND member_casual IN ('member', 'casual')
+  AND rideable_type IS NOT NULL
+  AND started_at IS NOT NULL
+  AND ended_at IS NOT NULL
+
+  -- Keep rides that started in 2025
+  AND started_at >= TIMESTAMP('2025-01-01')
+  AND started_at <  TIMESTAMP('2026-01-01')
+
+  -- Keep rides between 1 minute (60 s) and 6 hours (21,600 s)
+  AND TIMESTAMP_DIFF(ended_at, started_at, SECOND) BETWEEN 60 AND 21600
+
+  -- Exclude internal maintenance and test locations
+  AND NOT REGEXP_CONTAINS(UPPER(start_station_name), r'TEST|REPAIR|WAREHOUSE|HQ QR|DEPOT|DIVVY')
+  AND NOT REGEXP_CONTAINS(UPPER(end_station_name),   r'TEST|REPAIR|WAREHOUSE|HQ QR|DEPOT|DIVVY')
+
+-- Safety net: one row per ride_id (the audit found no duplicates)
+QUALIFY ROW_NUMBER() OVER (PARTITION BY ride_id ORDER BY started_at) = 1;
 
             -- starting analysis after cleaning
 SELECT 
