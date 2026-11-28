@@ -153,9 +153,12 @@ Once trips pass 30 minutes, casual riders flip from the minority into the majori
 
 ## 5. Act: Business Recommendations
 
-1. **Convert Neighborhood & Commute-Hour Casual Riders First:** Focus conversion messaging on casual riders using the **Hyde Park / University of Chicago corridors** (where casual riders already mirror member commuting habits) and those taking short trips (**<15 minutes**) during weekday rush hours (**6:00–9:00 AM** and **4:00–7:00 PM**) via targeted in-app "Commuter Savings" notifications.
-2. **Launch Pre-Peak Spring Acquisition Campaigns:** Concentrate promotional spend in **April and May** ahead of the **47.5% Summer surge**, offering weekend afternoon riders a discounted **7-day or 30-day membership trial** at checkout so they experience unlimited unlocks during their Monday morning commute.
-3. **Introduce Classic-Bike "Long Ride" Upgrade Prompts:** Target casual riders taking **20+ minute classic-bike rides** along top lakefront hubs (**Monroe St**, **Navy Pier**, **Millennium Park**) with post-ride prompts showing how an annual membership eliminates per-minute overage fees.
-4. **Align Fleet Rebalancing with Rider Shifts:** Prioritize lakefront bike restocking before **10:00 AM on weekends**, then shift redistribution toward downtown commuter rail hubs (**Clinton St**, **Kingsbury St**) and neighborhood corridors before **7:00 AM and 4:00 PM on weekdays**.
+1. **Concentrate promotional in-app membership offers and between:** 
+1) May and August, when casual volume exceeds 175K–323K monthly rides and longer average trip durations (~20 min) make single-ride pricing noticeably more expensive than an annual pass. And 2) on Fridays through Sundays (when casual volume reaches 5,885–7,595 daily rides), specifically between  12:00 PM and 5:00 PM on Fridays through Sundays, when casual engagement reaches its highest hourly density. highlighting cost savings for repeat weekend riders or offering a discounted Weekend Rider Pass as a stepping stone to full annual membership.
+
+2.**Target Midday Casual Riders long and short rides with Day-Pass & Membership Savings Prompts:** casual rides average 22–24+ minutes between 10:00 AM and 2:00 PM—who take short rides (<15 minutes) between 6:00–9:00 AM or 4:00–7:00 PM on weekdays, displaying real-time cost comparisons at checkout, can convert them into day-pass or annual subscribers.
+
+**Bundle Bikes type users into Annual Membership :** E-Bike Fee Discounts Promotions: Since 65.2% of casual volume already happens on electric bikes, highlighting reduced per-minute e-bike rates (or free e-bike minutes) for annual members directly targets casual riders' primary usage habit.Promote Classic-Bike Day Passes for Leisure Riders: For casual riders taking long 26-minute classic-bike trips, advertise flat-rate day or weekend classic-bike passes to encourage repeat usage. -->
+
 
 
