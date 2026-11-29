@@ -24,7 +24,20 @@ The primary business objective is to design a data-driven marketing strategy tha
 * **Data Integrity & Privacy:** The dataset is first-party data from a primary source, making it reliable, credible, and free of sampling bias. Because all personally identifiable information (PII) is stripped for privacy, individual riders cannot be tracked across multiple trips.
 * **Non-Destructive Workflow:** The raw `TripData_merged` table was kept completely untouched; all standardization and cleaning steps were written into a new production table (`trips_clean`).
 
-### Data Exploration Audit
+* ### Credibility and privacy
+ 
+- The data is first-party data from the bike-share operator, so it is original and reliable: timestamps and GPS are recorded by the system, not typed in by hand.
+- It is published for public use and contains no personal information, so riders cannot be identified. That also means I cannot tell whether rides were taken by different people or by the same person many times.
+- Limitations: no price paid, no rider age or home area, and missing station data on many electric bike rides (see below).
+- 
+### Standardizing the data
+ 
+- Trimmed whitespace, lowercased `rideable_type` and `member_casual`, and converted timestamps to TIMESTAMP and coordinates to FLOAT64 with `SAFE_CAST`.
+- **Why:** inconsistent text splits one category into several, and wrong data types break date and distance calculations.
+- Checked for duplicates: there were none. Missing station names and IDs were replaced with `Unknown Station` and `Unknown ID` using `COALESCE`.
+
+
+### Data Exploration findings:
 Initial profiling of `TripData_merged` revealed seven key findings:
 1. **Unique IDs:** Confirmed zero duplicate `ride_id` values; all IDs were exactly 16 characters long.
 2. **Bike Types:** `rideable_type` contained only two valid categories: `classic_bike` and `electric_bike`.
@@ -34,6 +47,18 @@ Initial profiling of `TripData_merged` revealed seven key findings:
 6. **Coordinates:** Latitude and longitude columns contained zero null values.
 7. **Internal Operations:** Identified non-customer maintenance trips tied to docking stations containing `DEPOT`.
 
+### Missing station names by bike and rider type (raw data)
+ 
+| Bike | Rider | Rides | Missing a station | % missing |
+|---|---|---|---|---|
+| Classic | Casual | 672,675 | 4,724 | 0.7% |
+| Classic | Member | 1,275,366 | 909 | 0.1% |
+| Electric | Casual | 1,326,822 | 671,508 | 50.6% |
+| Electric | Member | 2,278,131 | 1,182,599 | 51.9% |
+| **Total** | | **5,552,994** | **1,859,740** | **33.5%** |
+ 
+About half of electric bike rides (51.4%) have no station, versus 0.3% of classic bike rides. The gap is concentrated on electric bikes, not spread randomly across the data.
+
 ---
 
 ## 3. Process
@@ -41,30 +66,48 @@ To ensure accurate duration and geographic calculations without distorting rider
 
 1. **Standardized Types & Handled Missing Station Names Without Bias:**
    * Trimmed whitespace, lowercased `rideable_type` and `member_casual`, and cast timestamps (`TIMESTAMP`) and coordinates (`FLOAT64`) using `SAFE_CAST`.
-   * **1,859,740 rides (33.5%)** were missing at least one station name—overwhelmingly on electric bikes (**50.6%** of casual e-bikes and **51.9%** of member e-bikes vs. **<1%** on classic bikes). Rather than deleting these rows (which would severely undercount e-bike adoption), missing values were labeled `'Unknown Station'` and excluded *only* from station-level queries.
 
-   | Bike Type | Rider Type | Total Rides | Missing a Station | Missing % |
+ **Invalid durations.** I kept rides lasting between 60 seconds and 6 hours.
+- Under 60 seconds (including 29 rides of exactly 0 seconds) are likely false starts or docking faults.
+- Rides over 12 hours (including 5,585 over 24 hours) are likely lost, stolen or improperly docked bikes.
+- Rides of 6 to 12 hours are likely caused by battery depletion, GPS loss or an incomplete wheel lock on electric bikes (401 rides), and jammed dock latches or riders leaving before the dock locked on classic bikes (1,574 rides). These causes are likely explanations, not confirmed ones.
+- In total, 9,799 rides over 6 hours (0.18% of the data) were removed.
+-
+**Missing station names.**  1,859,740 rides (33.5%) were missing at least one station name. I kept them, labeled the stations `Unknown Station`, and exclude them only from station-level analysis. Deleting them would have under-counted electric bike use and distorted the member vs. casual comparison.
+
+| Bike Type | Rider Type | Total Rides | Missing a Station | Missing % |
    | :--- | :--- | :---: | :---: | :---: |
    | **Classic** | Casual | 672,675 | 4,724 | 0.7% |
    | **Classic** | Member | 1,275,366 | 909 | 0.1% |
    | **Electric** | Casual | 1,326,822 | 671,508 | 50.6% |
    | **Electric** | Member | 2,278,131 | 1,182,599 | 51.9% |
 
-2. **Removed Invalid Durations & Outliers:**
-   * **Under 60 seconds:** Removed **147,401 rides (2.65%)**, including **29 zero-second rides**, caused by false starts or immediate docking faults.
-   * **Over 6 hours (21,600 seconds):** Removed **9,931 rides** representing lost/stolen bikes (5,585 rides >24 hrs), unreturned bikes (7,824 rides >12 hrs), jammed classic dock latches (1,574 rides 6–12 hrs), and e-bike battery depletion or GPS drops (401 rides 6–12 hrs).
-   * **Sensitivity Check:** Capping durations at 6 hours stabilized the upper tail (bringing casual P95 from 60.0 min to 57.9 min and member P95 from 30.0 min to 30.8 min) while preserving median trip lengths (11.9 min for casuals; 8.7 min for members).
+**Maintenance locations (removed) and temporary stations (kept).** A keyword audit found two operations depots (Hastings St Depot LWS and Hubbard St Depot), which are staff moves. Stations labeled (Temp) were real customer docks (for example 10,726 rides at Wood St & Taylor St), so they were kept. Auditing the matches before filtering avoided deleting legitimate stations.
+ 
+**Date window.** 51 rides started on December 31, 2024, because the monthly files are grouped by end time. They are excluded so the data covers exactly January 1 to December 31, 2025.
+ 
+**Derived columns.** `ride_length_sec` and `ride_length_min`, `day_of_week` and `weekday_name`, `month_num` and `month_name`, `start_hour`, `ride_date`, and `is_round_trip`. The round-trip flag is `NULL` when either station is unknown, because round-trip status cannot be determined. Same-station rides were kept and flagged, not removed, since loop rides are genuine behavior.
+ 
+### Cleaning log
+ 
+| # | Step | Rule or reason | Rows affected | Rows remaining |
+|---|---|---|---|---|
+| 1 | Load raw data | 12 monthly CSVs unioned | n/a | 5,552,994 |
+| 2 | Trim whitespace, fix types | Consistent text; timestamps and coordinates cast so ride length computes correctly | none | 5,552,994 |
+| 3 | Duplicate `ride_id` rows | Duplicates inflate counts; none found | 0 | 5,552,994 |
+| 4 | Replace missing stations with `Unknown Station` | E-bikes often lack stations; rides are kept so e-bike use is not lost | 0 removed (1,859,740 relabeled) | 5,552,994 |
+| 5 | Remove rides under 60 seconds | False starts and docking faults (includes 29 rides of exactly 0 seconds) | 147,401 | 5,405,593 |
+| 6 | Remove rides over 12 hours | Unreturned bikes or bikes not docked correctly (includes 5,585 rides over 24 hours, likely lost or stolen) | 7,824 | 5,397,769 |
+| 7 | Remove electric bike rides of 6 to 12 hours | Likely battery depletion, GPS loss or incomplete wheel lock | 401 | 5,397,368 |
+| 8 | Remove classic bike rides of 6 to 12 hours | Likely jammed dock latches or riders leaving before the dock locked | 1,574 | 5,395,794 |
+| 9 | Remove test and maintenance rides (depots) | Staff moves, not customer rides | 132 (net) | **5,395,662** |
 
-3. **Removed Maintenance Depots & Kept Temporary Stations:**
-   * Removed **140 staff maintenance rides** linked to `Hastings St Depot LWS` and `Hubbard St Depot`, while keeping valid customer stations marked `(Temp)` (such as `Wood St & Taylor St`, with 10,726 rides).
-
-4. **Enforced Exact 2025 Date Window:**
-   * Removed **51 rides** that started on December 31, 2024 (captured in January's file due to 2025 end timestamps) so the dataset covers strictly **January 1 to December 31, 2025**.
-
-5. **Feature Engineering:**
-   * Added `ride_length_sec`, `ride_length_min`, `day_of_week`, `weekday_name`, `month_num`, `month_name`, `start_hour`, `ride_date`, and `is_round_trip` (set to `NULL` when either station was `'Unknown Station'`, while keeping valid same-station loop rides).
-
-**Final Cleaned Dataset (`trips_clean`):** **5,395,662 valid rides** (97.17% retention).
+ 
+Notes on the log:
+- The 29 zero-second rides are part of the 147,401, and the 5,585 rides over 24 hours are part of the 7,824, so neither is subtracted twice.
+- The depot audit found 140 depot station appearances (start or end). The net 132 is what remained after the earlier rules, since a few depot rides were already removed as too short or too long.
+- In total, the cleaning removed 157,383 rides (2.8% of the raw data)
+- Final Cleaned Dataset (`trips_clean`)
 
 ---
 
