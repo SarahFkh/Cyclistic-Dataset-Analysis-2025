@@ -8,6 +8,7 @@ As a junior data analyst on the marketing analytics team at Cyclistic, my goal i
 
 * **Tools Used:** Google BigQuery (SQL), Tableau Desktop, WPS Writer
 * **Full SQL Script:** [View on GitHub](./cyclistic_2025_analysis.sql)
+* **Analysis Result file:** [View on Kaggle](https://www.kaggle.com/datasets/sarahsallam5/divvy-2025-bike-share-analysis)
 * **Data Used** [Divvy Dataset](https://divvy-tripdata.s3.amazonaws.com/index.html)
 
 ---
