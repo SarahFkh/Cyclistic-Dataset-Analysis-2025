@@ -7,7 +7,7 @@ This case study was completed as part of my **Google Data Analytics Professional
 As a junior data analyst on the marketing analytics team at Cyclistic, my goal is to help the Director of Marketing maximize annual memberships—the primary driver of Cyclistic's long-term growth. Using **2025 Divvy Trip Data** alongside official service, membership pricing, and docking rules, I followed the six-step data analysis process (**Ask, Prepare, Process, Analyze, Share, Act**) to uncover behavioral insights and deliver data-backed recommendations.
 
 * **Tools Used:** Google BigQuery (SQL), Tableau Desktop, WPS Writer
-* **Full SQL Script:** [View on GitHub](./cyclistic_2025_analysis.sql)
+* **Full SQL Script:** [View on GitHub](https://github.com/SarahFkh/Cyclistic-Dataset-Analysis-2025/blob/main/Cyclistic_Analysis.sql_2025)
 * **Analysis Result file:** [View on Kaggle](https://www.kaggle.com/datasets/sarahsallam5/divvy-2025-bike-share-analysis)
 * **Data Used** [Divvy Dataset](https://divvy-tripdata.s3.amazonaws.com/index.html)
 
